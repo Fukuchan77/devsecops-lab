@@ -1,0 +1,32 @@
+rules:
+  - id: lab-python-no-shell-true
+    languages: [python]
+    severity: ERROR
+    message: "subprocess で shell=True の使用は禁止されています。コマンドインジェクションの原因になります。"
+    pattern: subprocess.$FUNC(..., shell=True, ...)
+
+  - id: lab-python-no-unsafe-yaml
+    languages: [python]
+    severity: ERROR
+    message: "安全でない yaml.load() の使用は禁止されています。yaml.safe_load() を使用してください。"
+    pattern: yaml.load(...)
+
+  - id: lab-react-no-dangerously-set-inner-html
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: "dangerouslySetInnerHTML の使用は禁止されています。XSS の原因になります。"
+    pattern-either:
+      - pattern: <$EL dangerouslySetInnerHTML={...} />
+      - pattern: <$EL dangerouslySetInnerHTML={...}>...</$EL>
+
+  - id: lab-ts-no-unsafe-object-assign-json
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: "Object.assign() と JSON.parse() の組み合わせは禁止されています。Prototype Pollution や Mass Assignment の原因になります。"
+    pattern: Object.assign($TARGET, JSON.parse(...))
+
+  - id: lab-ts-no-eval
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: "eval() の使用は禁止されています。任意コード実行の原因になります。"
+    pattern: eval(...)

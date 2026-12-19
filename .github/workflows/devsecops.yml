@@ -1,0 +1,213 @@
+name: DevSecOps Pipeline
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      scan_juiceshop:
+        description: "Run OWASP ZAP Baseline Scan against Juice Shop"
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  secret-scan:
+    name: Stage 1 - Secret Scan (Gitleaks)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository with full history
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Run Gitleaks
+        run: |
+          docker run --rm -v "${{ github.workspace }}:/repo:ro" zricethezav/gitleaks:latest \
+            detect --source=/repo --config=/repo/security/.gitleaks.toml --redact
+
+  sast:
+    name: Stage 2 - SAST (Semgrep)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Prepare reports directory
+        run: mkdir -p reports && chmod 777 reports
+
+      - name: Run Semgrep
+        run: |
+          docker run --rm \
+            -v "${{ github.workspace }}:/src:ro" \
+            -v "${{ github.workspace }}/reports:/reports" \
+            semgrep/semgrep:latest \
+            semgrep scan \
+            --config=p/python \
+            --config=p/typescript \
+            --config=p/react \
+            --config=p/owasp-top-ten \
+            --config=/src/security/semgrep-rules.yml \
+            --sarif \
+            --output=/reports/semgrep.sarif \
+            --error \
+            /src/apps
+
+      - name: Upload Semgrep SARIF
+        if: always() && hashFiles('reports/semgrep.sarif') != ''
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: reports/semgrep.sarif
+
+  security-tdd-and-sca:
+    name: Stage 3 - Security TDD & SCA
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Python 3.14
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+
+      - name: Run Python Security TDD, Ruff S, and pip-audit
+        working-directory: apps/python-api
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-dev.txt
+          ruff check --select S .
+          pytest -v
+          pip-audit -r requirements.txt
+
+      - name: Set up Node 26
+        uses: actions/setup-node@v7
+        with:
+          node-version: "26"
+          cache: npm
+          cache-dependency-path: apps/ts-web/package-lock.json
+
+      - name: Run TypeScript Security TDD, Biome, build, and npm audit
+        working-directory: apps/ts-web
+        run: |
+          npm ci
+          npm run lint
+          npm run build
+          npm test
+          npm audit --omit=dev --audit-level=high
+
+  container-security:
+    name: Stage 4 - Container Security & SBOM
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Prepare reports directory
+        run: mkdir -p reports && chmod 777 reports
+
+      - name: Lint Dockerfiles with Hadolint
+        run: |
+          docker run --rm -v "${{ github.workspace }}:/repo:ro" hadolint/hadolint:latest-alpine \
+            hadolint /repo/apps/python-api/Dockerfile /repo/apps/ts-web/Dockerfile
+
+      - name: Build application images
+        run: |
+          docker build -t lab-python-api:ci ./apps/python-api
+          docker build -t lab-ts-web:ci ./apps/ts-web
+
+      - name: Run Trivy IaC/config scan
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: config
+          scan-ref: .
+          format: sarif
+          output: reports/trivy-config.sarif
+          severity: "HIGH,CRITICAL"
+          limit-severities-for-sarif: true
+          exit-code: "1"
+
+      - name: Run Trivy image scan (python-api)
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: lab-python-api:ci
+          format: sarif
+          output: reports/trivy-python-api.sarif
+          severity: "HIGH,CRITICAL"
+          limit-severities-for-sarif: true
+          ignore-unfixed: true
+          exit-code: "1"
+
+      - name: Run Trivy image scan (ts-web)
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: lab-ts-web:ci
+          format: sarif
+          output: reports/trivy-ts-web.sarif
+          severity: "HIGH,CRITICAL"
+          limit-severities-for-sarif: true
+          ignore-unfixed: true
+          exit-code: "1"
+
+      - name: Generate CycloneDX SBOMs
+        run: |
+          docker run --rm \
+            -v /var/run/docker.sock:/var/run/docker.sock \
+            -v "${{ github.workspace }}/reports:/reports" \
+            aquasec/trivy:latest image --format cyclonedx --output /reports/sbom-python.cdx.json lab-python-api:ci
+          docker run --rm \
+            -v /var/run/docker.sock:/var/run/docker.sock \
+            -v "${{ github.workspace }}/reports:/reports" \
+            aquasec/trivy:latest image --format cyclonedx --output /reports/sbom-ts-web.cdx.json lab-ts-web:ci
+
+      - name: Upload Trivy SARIF and CycloneDX SBOM artifacts
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: container-security-artifacts
+          path: |
+            reports/trivy-*.sarif
+            reports/sbom-*.cdx.json
+
+  dast:
+    name: Stage 5 - DAST (OWASP ZAP)
+    needs: [sast, security-tdd-and-sca, container-security]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Prepare reports directory
+        run: mkdir -p reports && chmod 777 reports
+
+      - name: Start python-api and ts-web
+        run: docker compose up -d --build python-api ts-web
+
+      - name: Run ZAP API Scan against python-api
+        run: docker compose --profile scan run --rm zap-python
+
+      - name: Run ZAP Baseline Scan against ts-web
+        run: docker compose --profile scan run --rm zap-web
+
+      - name: Run optional ZAP Baseline Scan against Juice Shop
+        if: github.event_name == 'workflow_dispatch' && github.event.inputs.scan_juiceshop == 'true'
+        run: |
+          docker compose up -d juice-shop
+          docker compose --profile scan run --rm zap-juiceshop
+
+      - name: Upload ZAP HTML reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: zap-reports
+          path: reports/zap-*.html
+
+      - name: Tear down Docker Compose stack
+        if: always()
+        run: docker compose down -v
