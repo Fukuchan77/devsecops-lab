@@ -18,7 +18,7 @@ _Depends:_ none
 _Requirements:_ 2.1, 2.2, 2.3, 2.4, 2.5, 2.6, 2.7
 _Traces:_ REQ-002, DES-2.2
 
-- [ ] 1.1 (P) Update `.gitignore` and author Japanese Phase 1–2 learning documentation (`README.md` and `docs/threat-model.md`)
+- [x] 1.1 (P) Update `.gitignore` and author Japanese Phase 1–2 learning documentation (`README.md` and `docs/threat-model.md`)
   - Extend `.gitignore` to exclude `reports/` and Python local cache/virtual-environment artifacts (`__pycache__/`, `.venv/`, `.pytest_cache/`, `.ruff_cache/`).
   - Author root `README.md` in Japanese covering prerequisites, initial setup (`make bootstrap`, `make up`), local service URLs (`http://127.0.0.1:3000`, `http://127.0.0.1:8000`, `http://127.0.0.1:3001`), all `Makefile` targets, and the 4-step DevSecOps learning loop (baseline pass, Juice Shop scanner comparison, intentional vulnerability injection, remediation), avoiding any contiguous `LAB_SECRET_` + 16-character literal so Gitleaks stays clean.
   - Author `docs/threat-model.md` in Japanese containing a Mermaid DFD (Browser/Burp Suite -> `ts-web` -> `python-api` -> SQLite `:memory:`), a STRIDE threat analysis table covering `ts-web`, `python-api`, and supply chain (OWASP A03) with mitigations and verification methods, and an authorization matrix mapping unauthenticated users and authenticated users (`alice`, `bob`) across `GET /health`, `GET /notes/{id}`, and `POST /notes/search`.
@@ -28,7 +28,7 @@ _Traces:_ REQ-002, DES-2.2
   _Traces:_ REQ-002, DES-2.2
   _Done when:_ `git check-ignore reports/zap-ts-web.html` matches `.gitignore`; `README.md` documents prerequisites, setup, service URLs, Makefile targets, and the 4-step loop in Japanese without triggering Gitleaks; `docs/threat-model.md` contains the Mermaid DFD, STRIDE table, and authorization matrix in Japanese.
   _Prove:_ none (documentation and ignore-rule setup; Gitleaks cleanliness across repository files is verified in 5.3)
-- [ ] 1.2 (P) Implement zero-dependency HTTP probe script (`scripts/attack_probe.py`)
+- [x] 1.2 (P) Implement zero-dependency HTTP probe script (`scripts/attack_probe.py`)
   - Use Python standard library modules only (`from __future__ import annotations`, `json`, `os`, `urllib.error`, `urllib.request`) for compatibility with host macOS Python 3.9+ and newer runtimes.
   - Read `LAB_BASE_URL` (default `http://127.0.0.1:3000`) and optional `BURP_PROXY` (routing both `http` and `https` via `urllib.request.ProxyHandler` when set).
   - Probe (a) `GET /` for SPA headers/CSP, (b) `GET /api/notes/2` with `X-User: alice` for BOLA denial, and (c) `POST /api/notes/search` with `X-User: alice` and JSON body `{"keyword": "' OR '1'='1"}` for SQLi defense, printing Japanese section headers and status/CSP/200-char body summaries.
@@ -42,6 +42,8 @@ _Traces:_ REQ-002, DES-2.2
 
 ### Implementation Notes
 
+- Wave 1 (`1.1`, `1.2`): `.gitignore` updated (`git check-ignore reports/zap-ts-web.html` matched line 160). Japanese `README.md` and `docs/threat-model.md` authored. `scripts/attack_probe.py` uses stdlib-only imports and validates `http://`/`https://` schemes before `Request` (fixes Ruff `S310`); mocked unit checks verified `BURP_PROXY`, `LAB_BASE_URL`, and `HTTPError` catch-and-continue with 200-char excerpt. Live 3-probe check deferred to `5.3`.
+
 ---
 
 ## 2. Python Backend API Service and Security TDD (`apps/python-api`)
@@ -51,7 +53,7 @@ _Depends:_ none
 _Requirements:_ 1.4, 1.5, 3.1, 3.2, 3.3, 3.4, 3.5, 3.6, 3.7, 3.8, 3.9, 3.10, 5.1, 5.2, 5.6
 _Traces:_ REQ-001, REQ-003, REQ-005, DES-2.3
 
-- [ ] 2.1 (P) Configure Python dependency manifests, Ruff security linting, pytest settings, and Docker ignore rules
+- [x] 2.1 (P) Configure Python dependency manifests, Ruff security linting, pytest settings, and Docker ignore rules
   - Pin minimal production dependencies (`fastapi`, `uvicorn`, `pydantic` compatible with Python 3.15, fallback 3.14) in `apps/python-api/requirements.txt` and separate test/lint/audit dependencies (`pytest`, `httpx`, `ruff`, `pip-audit`) in `apps/python-api/requirements-dev.txt`.
   - Configure `apps/python-api/pyproject.toml` with Ruff `target-version = "py315"` (or `"py314"` on fallback), `line-length = 100`, `select = ["E", "F", "S", "B"]`, per-file ignore `"tests/*" = ["S101"]`, and pytest `pythonpath = ["."]`.
   - Add `apps/python-api/app/__init__.py` and `apps/python-api/.dockerignore` excluding `.venv`, `__pycache__`, `.pytest_cache`, `.ruff_cache`, and `tests`.
@@ -88,6 +90,8 @@ _Traces:_ REQ-001, REQ-003, REQ-005, DES-2.3
 
 ### Implementation Notes
 
+- Wave 1 (`2.1`): Targeted Python 3.14 (`py314`) matching host `Python 3.14.11`. Created `.venv` via `uv`, installed `requirements-dev.txt`, and verified `pip-audit -r requirements.txt` exits `0` (`No known vulnerabilities found`). Ruff `check` passes on `scripts/attack_probe.py` and `apps/python-api/app/__init__.py`.
+
 ---
 
 ## 3. TypeScript Frontend SPA, Strict CSP Reverse Proxy, and Security TDD (`apps/ts-web`)
@@ -97,7 +101,7 @@ _Depends:_ none
 _Requirements:_ 1.4, 1.5, 4.1, 4.2, 4.3, 4.4, 4.5, 4.6, 4.7, 4.8, 4.9, 4.10, 4.11, 4.12, 4.13, 5.3, 5.4, 5.6
 _Traces:_ REQ-001, REQ-004, REQ-005, DES-2.4, DES-2.5
 
-- [ ] 3.1 (P) Configure frontend toolchain, Biome security rules, strict TypeScript, and npm lockfile
+- [x] 3.1 (P) Configure frontend toolchain, Biome security rules, strict TypeScript, and npm lockfile
   - Create `apps/ts-web/package.json` targeting Node 26 Active LTS (fallback Node 24) with React 19, Zod v4, Vite, `@vitejs/plugin-react`, Vitest, `jsdom`, `@testing-library/react` v16, `@testing-library/dom` (required peer dependency), `@testing-library/jest-dom`, TypeScript (`strict: true`), and `@biomejs/biome` v2, defining scripts `dev`, `build` (`tsc --noEmit && vite build`), `lint` (`biome check src tests`), and `test` (`vitest run`).
   - Generate `apps/ts-web/package-lock.json` and confirm `npm audit --omit=dev --audit-level=high` exits `0`.
   - Configure `apps/ts-web/tsconfig.json` (`strict: true`, `noEmit: true`, `jsx: "react-jsx"`, `"types": ["vite/client", "vitest/globals", "@testing-library/jest-dom"]` so external CSS imports type-check cleanly), `apps/ts-web/vite.config.ts` (dev `/api` proxy to `http://127.0.0.1:8000` + Vitest `jsdom` environment), and `apps/ts-web/biome.json` (`recommended: true`, `security.noDangerouslySetInnerHtml: "error"`, `security.noDangerouslySetInnerHtmlWithChildren: "error"`, `security.noBlankTarget: "error"`).
@@ -132,6 +136,8 @@ _Traces:_ REQ-001, REQ-004, REQ-005, DES-2.4, DES-2.5
 
 ### Implementation Notes
 
+- Wave 1 (`3.1`): Targeted Node 26 (`>=26.0.0`) matching host `v26.15.1`. Upgraded `vitest` to 5.x (with matching `vite` and `@vitejs/plugin-react`) to eliminate transitive `tinypool` critical and `@vitest/mocker` moderate advisories; `npm audit --audit-level=high` and `npm audit --omit=dev --audit-level=high` both report `0 vulnerabilities`. Moved `noBlankTarget` under `security` in `biome.json` for Biome `2.6.11`.
+
 ---
 
 ## 4. Shift-Left Security Rules and Pre-commit Configuration
@@ -141,7 +147,7 @@ _Depends:_ 2.1, 3.1
 _Requirements:_ 5.5, 6.1, 6.2
 _Traces:_ REQ-005, REQ-006, DES-2.6
 
-- [ ] 4.1 (P) Author custom Gitleaks configuration (`security/.gitleaks.toml`) and Japanese-messaged Semgrep ruleset (`security/semgrep-rules.yml`)
+- [x] 4.1 (P) Author custom Gitleaks configuration (`security/.gitleaks.toml`) and Japanese-messaged Semgrep ruleset (`security/semgrep-rules.yml`)
   - Create `security/.gitleaks.toml` with `[extend] useDefault = true`, custom rule `lab-custom-api-token` matching `LAB_SECRET_[A-Z0-9]{16,}`, and narrow path allowlist matching `reports/` and `specs/devsecops\.md` only (preserving secret detection across all other `specs/`, `apps/`, `scripts/`, and root files).
   - Create `security/semgrep-rules.yml` defining five `ERROR`-severity rules with Japanese messages: `lab-python-no-shell-true` (`subprocess.$FUNC(..., shell=True, ...)`), `lab-python-no-unsafe-yaml` (`yaml.load(...)` covering both single-argument and `Loader=` multi-argument calls), `lab-react-no-dangerously-set-inner-html` (`pattern-either` covering `<$EL dangerouslySetInnerHTML={...} />` and `<$EL dangerouslySetInnerHTML={...}>...</$EL>`), `lab-ts-no-unsafe-object-assign-json` (`Object.assign($TARGET, JSON.parse(...))`), and `lab-ts-no-eval` (`eval(...)`).
   _Boundary:_ `security/.gitleaks.toml`, `security/semgrep-rules.yml`
@@ -162,6 +168,8 @@ _Traces:_ REQ-005, REQ-006, DES-2.6
   _Prove:_ none (declarative pre-commit configuration referencing verified local tools; underlying Gitleaks, Ruff `S`, and Biome checks proven in 2.2, 3.2, and 5.3)
 
 ### Implementation Notes
+
+- Wave 1 (`4.1`): Validated `security/.gitleaks.toml` via Python `tomllib` (`lab-custom-api-token` rule + `['^reports/', '^specs/devsecops\\.md$']` allowlist) and `security/semgrep-rules.yml` via YAML (5 `ERROR` rules with Japanese messages). Live scanner runs deferred to `5.3`.
 
 ---
 
