@@ -1,0 +1,21 @@
+{
+  "feature_name": "devsecops-learning-lab",
+  "language": "en",
+  "phase": "tasks-generated",
+  "created_at": "2026-12-19T11:26:13+09:00",
+  "updated_at": "2026-12-19T12:13:32+09:00",
+  "approvals": {
+    "requirements": {
+      "generated": true,
+      "approved": true
+    },
+    "design": {
+      "generated": true,
+      "approved": true
+    },
+    "tasks": {
+      "generated": true,
+      "approved": true
+    }
+  }
+}
