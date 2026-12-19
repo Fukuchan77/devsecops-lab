@@ -1,0 +1,14 @@
+[extend]
+useDefault = true
+
+[[rules]]
+id = "lab-custom-api-token"
+description = "Detected lab custom API token"
+regex = '''LAB_SECRET_[A-Z0-9]{16,}'''
+
+[allowlist]
+description = "Allow generated reports and the reference guide containing an example token"
+paths = [
+  '''^reports/''',
+  '''^specs/devsecops\.md$''',
+]
