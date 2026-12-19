@@ -1,0 +1,22 @@
+repos:
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.30.1
+    hooks:
+      - id: gitleaks
+        args: ["--config=security/.gitleaks.toml"]
+
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.8
+    hooks:
+      - id: ruff
+        args: ["--config=apps/python-api/pyproject.toml", "--select=S"]
+        files: ^apps/python-api/
+
+  - repo: local
+    hooks:
+      - id: biome-check
+        name: biome check (ts-web)
+        entry: bash -c 'cd apps/ts-web && npx biome check src tests'
+        language: system
+        pass_filenames: false
+        files: ^apps/ts-web/(src|tests)/.*\.(ts|tsx)$
