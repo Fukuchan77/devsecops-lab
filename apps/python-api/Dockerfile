@@ -17,9 +17,9 @@ RUN apt-get update && \
 
 WORKDIR /app
 COPY --from=builder /wheels /wheels
-RUN pip install --no-cache-dir --upgrade "setuptools>=78.1.1" && \
-    pip install --no-cache-dir /wheels/* && \
-    rm -rf /wheels
+RUN pip install --no-cache-dir /wheels/* && \
+    rm -rf /wheels && \
+    python -m pip uninstall -y pip
 
 COPY --chown=appuser:appuser app ./app
 
